@@ -1,53 +1,73 @@
-version: "3.9"
-
 services:
+
+  # ── PostgreSQL ─────────────────────────────────────────────────────────────
   db:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: proof
       POSTGRES_PASSWORD: proof
       POSTGRES_DB: proof_db
-    ports:
-      - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U proof"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
+    restart: unless-stopped
 
+  # ── Redis ──────────────────────────────────────────────────────────────────
   redis:
     image: redis:7-alpine
-    ports:
-      - "6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 5s
       retries: 5
+    restart: unless-stopped
 
+  # ── FastAPI application ────────────────────────────────────────────────────
   api:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    ports:
-      - "8000:8000"
     environment:
       DATABASE_URL: postgresql://proof:proof@db:5432/proof_db
-      REDIS_URL: redis://redis:6379/0
-      ADMIN_TOKEN: ${ADMIN_TOKEN:-change-me-in-production}
-      SECRET_KEY: ${SECRET_KEY:-change-me-in-production}
-      APP_ENV: ${APP_ENV:-development}
+      REDIS_URL:    redis://redis:6379/0
+      ADMIN_TOKEN:  ${ADMIN_TOKEN:-change-me-in-production}
+      SECRET_KEY:   ${SECRET_KEY:-change-me-in-production}
+      APP_ENV:      ${APP_ENV:-production}
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_healthy
+    # Run migrations (with fallback), then start the server
     command: >
-      sh -c "cd /app &&
-             python -m alembic upgrade head &&
-             uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+      sh -c "
+        python -m alembic upgrade head 2>/dev/null ||
+        python -c 'from app.db.session import engine; from app.db.models import Base; Base.metadata.create_all(bind=engine)' ;
+        uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2
+      "
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health')\" 2>/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    restart: unless-stopped
+
+  # ── Nginx reverse-proxy (public-facing) ───────────────────────────────────
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
 
 volumes:
   postgres_data:
