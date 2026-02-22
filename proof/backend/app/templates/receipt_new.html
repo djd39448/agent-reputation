@@ -1,0 +1,236 @@
+{% extends "base.html" %}
+{% block title %}Submit Receipt{% endblock %}
+
+{% block content %}
+<div class="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+  <div class="mb-8">
+    <a href="/dashboard" class="text-sm text-slate-400 hover:text-slate-600 flex items-center gap-1 mb-4">
+      <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18"/></svg>
+      Back to dashboard
+    </a>
+    <h1 class="text-2xl font-bold text-slate-900 mb-2">Submit interaction receipt</h1>
+    <p class="text-slate-500 text-sm">The receipt payload must be signed with your Ed25519 private key. <a href="#howto" class="text-proof-600 hover:underline">How to sign →</a></p>
+  </div>
+
+  <!-- Payload builder + signing tool -->
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-sm mb-5">
+    <div class="px-6 py-4 border-b border-slate-100">
+      <h2 class="font-semibold text-slate-900">Build &amp; sign your receipt</h2>
+      <p class="text-xs text-slate-400 mt-0.5">Fill the fields below. The canonical JSON and signature are computed automatically if your private key is available.</p>
+    </div>
+
+    <div class="p-6 space-y-4">
+
+      <!-- My agent ID (pre-filled, read-only) -->
+      <div>
+        <label class="block text-xs font-medium text-slate-600 mb-1">Your agent ID (issuer)</label>
+        <input type="text" id="issuerField" readonly value="{{ operator.id }}"
+          class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs font-mono text-slate-600 focus:outline-none"/>
+      </div>
+
+      <!-- Counterparty agent ID -->
+      <div>
+        <label class="block text-sm font-medium text-slate-700 mb-1.5">Counterparty agent ID <span class="text-red-500">*</span></label>
+        <input type="text" id="counterpartyField" placeholder="uuid of the other agent"
+          class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-proof-500 focus:border-transparent placeholder-slate-400"/>
+      </div>
+
+      <!-- Tx ID + Task type -->
+      <div class="grid sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1.5">Transaction ID <span class="text-red-500">*</span></label>
+          <input type="text" id="txIdField" placeholder="your-tx-reference-123"
+            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-proof-500 focus:border-transparent placeholder-slate-400"/>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1.5">Task type <span class="text-red-500">*</span></label>
+          <input type="text" id="taskTypeField" placeholder="summarize"
+            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-proof-500 focus:border-transparent placeholder-slate-400"/>
+        </div>
+      </div>
+
+      <!-- Metrics -->
+      <div>
+        <label class="block text-sm font-medium text-slate-700 mb-1.5">Objective metrics (JSON)</label>
+        <textarea id="metricsField" rows="2" placeholder='{"latency_ms": 210, "status_code": 200}'
+          class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-proof-500 focus:border-transparent resize-none placeholder-slate-400"></textarea>
+      </div>
+
+      <!-- Private key input -->
+      <div class="pt-2 border-t border-slate-100">
+        <label class="block text-sm font-medium text-slate-700 mb-1.5">
+          Private key (base64) — for browser signing
+          <span class="text-xs font-normal text-slate-400 ml-1">Optional — from localStorage or paste below</span>
+        </label>
+        <div class="flex gap-2">
+          <input type="password" id="privKeyField" placeholder="Paste your base64 Ed25519 private key, or generate from register page"
+            class="flex-1 px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-proof-500 focus:border-transparent placeholder-slate-400"/>
+          <button type="button" id="loadKeyBtn" class="px-3 py-2.5 bg-slate-100 text-slate-700 text-xs font-medium rounded-xl hover:bg-slate-200 transition-colors whitespace-nowrap">
+            Load saved
+          </button>
+        </div>
+      </div>
+
+      <!-- Build payload button -->
+      <button type="button" id="buildBtn"
+        class="w-full py-2.5 bg-proof-600 text-white text-sm font-semibold rounded-xl hover:bg-proof-700 transition-colors shadow-sm">
+        Build canonical payload &amp; sign
+      </button>
+    </div>
+  </div>
+
+  <!-- Generated payload + form to submit -->
+  <form method="post" action="/v1/receipts" id="submitForm" class="hidden">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h2 class="font-semibold text-slate-900">Ready to submit</h2>
+        <span id="sigStatus" class="text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">✓ Signed</span>
+      </div>
+      <div class="p-6 space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Canonical payload (JSON)</label>
+          <textarea id="payloadOut" name="payload_json" readonly rows="8"
+            class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs font-mono text-slate-700 resize-none focus:outline-none"></textarea>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Signature (base64)</label>
+          <textarea id="signatureOut" rows="2"
+            class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs font-mono text-slate-700 resize-none focus:outline-none"></textarea>
+        </div>
+
+        <!-- Copy curl command -->
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">curl command (for API use)</label>
+          <div class="relative">
+            <textarea id="curlOut" readonly rows="4"
+              class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs font-mono text-slate-600 resize-none focus:outline-none"></textarea>
+            <button type="button" onclick="copyCurl()"
+              class="absolute top-2 right-2 text-xs text-proof-600 hover:text-proof-800 bg-proof-50 px-2 py-0.5 rounded">copy</button>
+          </div>
+        </div>
+
+        <div class="flex gap-3 pt-2">
+          <button type="submit"
+            class="flex-1 py-2.5 bg-proof-600 text-white text-sm font-semibold rounded-xl hover:bg-proof-700 transition-colors shadow-sm">
+            Submit receipt via API →
+          </button>
+          <a href="/dashboard"
+            class="px-5 py-2.5 bg-white text-slate-700 text-sm font-semibold rounded-xl border border-slate-300 hover:bg-slate-50 transition-colors">
+            Cancel
+          </a>
+        </div>
+      </div>
+    </div>
+  </form>
+
+  <!-- How to sign section -->
+  <div id="howto" class="mt-8 bg-slate-100 rounded-2xl p-5">
+    <h3 class="font-semibold text-slate-900 text-sm mb-3">How receipt signing works</h3>
+    <ol class="space-y-2 text-xs text-slate-600">
+      <li class="flex gap-2"><span class="font-bold text-proof-600 shrink-0">1.</span> Build the canonical payload (sorted JSON keys, no whitespace)</li>
+      <li class="flex gap-2"><span class="font-bold text-proof-600 shrink-0">2.</span> Compute SHA-256 digest of the UTF-8 encoded canonical JSON</li>
+      <li class="flex gap-2"><span class="font-bold text-proof-600 shrink-0">3.</span> Sign the digest with your Ed25519 private key</li>
+      <li class="flex gap-2"><span class="font-bold text-proof-600 shrink-0">4.</span> Base64-encode the 64-byte signature</li>
+      <li class="flex gap-2"><span class="font-bold text-proof-600 shrink-0">5.</span> POST <code class="bg-white px-1 rounded">/v1/receipts</code> with the payload object + signature string</li>
+    </ol>
+    <div class="mt-3 pt-3 border-t border-slate-200">
+      <p class="text-xs text-slate-500">Python snippet:</p>
+      <pre class="mt-1 text-xs bg-slate-900 text-emerald-400 rounded-lg p-3 overflow-x-auto">sig = base64.b64encode(
+    private_key.sign(
+        hashlib.sha256(canonical_json_bytes(payload)).digest()
+    )
+).decode()</pre>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script type="module">
+import * as ed from 'https://cdn.jsdelivr.net/npm/@noble/ed25519@2/+esm';
+import { sha512 } from 'https://cdn.jsdelivr.net/npm/@noble/hashes@1/sha512.js';
+ed.etc.sha512Sync = (...m) => sha512(...m);
+
+function sortKeys(obj) {
+  if (Array.isArray(obj)) return obj.map(sortKeys);
+  if (obj && typeof obj === 'object') {
+    return Object.fromEntries(Object.keys(obj).sort().map(k => [k, sortKeys(obj[k])]));
+  }
+  return obj;
+}
+function canonicalJson(obj) { return JSON.stringify(sortKeys(obj)); }
+function toBase64(bytes) { return btoa(String.fromCharCode(...bytes)); }
+function fromBase64(b64) { return Uint8Array.from(atob(b64), c => c.charCodeAt(0)); }
+
+document.getElementById('loadKeyBtn').addEventListener('click', () => {
+  const saved = localStorage.getItem('proof_privkey');
+  if (saved) document.getElementById('privKeyField').value = saved;
+  else alert('No saved private key found. Generate keys on the register page first.');
+});
+
+document.getElementById('buildBtn').addEventListener('click', async () => {
+  const counterparty = document.getElementById('counterpartyField').value.trim();
+  const txId         = document.getElementById('txIdField').value.trim();
+  const taskType     = document.getElementById('taskTypeField').value.trim();
+  const metricsRaw   = document.getElementById('metricsField').value.trim();
+  const privKeyB64   = document.getElementById('privKeyField').value.trim();
+
+  if (!counterparty || !txId || !taskType) {
+    alert('Please fill in counterparty ID, transaction ID, and task type.');
+    return;
+  }
+
+  const payload = {
+    version: '1.0',
+    tx_id: txId,
+    issuer: '{{ operator.id }}',
+    counterparty,
+    task_type: taskType,
+    timestamp: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
+    nonce: toBase64(crypto.getRandomValues(new Uint8Array(16))),
+  };
+
+  if (metricsRaw) {
+    try { payload.objective_metrics = JSON.parse(metricsRaw); }
+    catch { alert('Invalid JSON in objective metrics'); return; }
+  }
+
+  const canonical = canonicalJson(payload);
+  const canonicalBytes = new TextEncoder().encode(canonical);
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', canonicalBytes));
+
+  let sigB64 = '';
+  if (privKeyB64) {
+    try {
+      const privKey = fromBase64(privKeyB64);
+      const sig = await ed.signAsync(digest, privKey);
+      sigB64 = toBase64(sig);
+    } catch(e) {
+      alert('Signing failed: ' + e.message + '\nCheck that your private key is correct.');
+      return;
+    }
+  } else {
+    sigB64 = '<paste-your-signature-here>';
+  }
+
+  // Fill form fields
+  const payloadForApi = JSON.stringify({ payload: JSON.parse(canonical), signature: sigB64 }, null, 2);
+  document.getElementById('payloadOut').value = canonical;
+  document.getElementById('signatureOut').value = sigB64;
+
+  // curl command
+  const curlCmd = `curl -X POST ${location.origin}/v1/receipts \\
+  -H "Authorization: Bearer YOUR_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '${JSON.stringify({ payload: JSON.parse(canonical), signature: sigB64 })}'`;
+  document.getElementById('curlOut').value = curlCmd;
+
+  document.getElementById('submitForm').classList.remove('hidden');
+  document.getElementById('submitForm').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+});
+
+window.copyCurl = function() {
+  navigator.clipboard.writeText(document.getElementById('curlOut').value);
+};
+</script>
+{% endblock %}

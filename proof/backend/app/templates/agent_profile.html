@@ -1,0 +1,242 @@
+{% extends "base.html" %}
+{% block title %}{{ agent.display_name }}{% endblock %}
+
+{% block content %}
+{% set score = breakdown.trust_score %}
+{% set color = trust_color(score) %}
+{% set pct = (score * 100)|round(1) %}
+
+<div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+
+  <!-- ── Agent header card ───────────────────────────────────────── -->
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 mb-6">
+    <div class="flex flex-col sm:flex-row sm:items-start gap-6">
+
+      <!-- Avatar -->
+      <div class="w-16 h-16 rounded-2xl flex items-center justify-center text-2xl font-bold shrink-0
+        {% if color == 'emerald' %}bg-emerald-100 text-emerald-700
+        {% elif color == 'green' %}bg-green-100 text-green-700
+        {% elif color == 'amber' %}bg-amber-100 text-amber-700
+        {% else %}bg-red-100 text-red-700{% endif %}">
+        {{ agent.display_name[0]|upper }}
+      </div>
+
+      <!-- Info -->
+      <div class="flex-1 min-w-0">
+        <div class="flex flex-wrap items-center gap-2 mb-1">
+          <h1 class="text-2xl font-bold text-slate-900">{{ agent.display_name }}</h1>
+          {% if agent.status.value == 'suspended' %}
+          <span class="px-2.5 py-1 text-xs font-semibold bg-red-100 text-red-700 rounded-full">Suspended</span>
+          {% endif %}
+          {% if agent.verification_level.value == 'verified_kyc' %}
+          <span class="px-2.5 py-1 text-xs font-semibold bg-proof-100 text-proof-700 rounded-full">✓ KYC Verified</span>
+          {% elif agent.verification_level.value == 'verified_escrow' %}
+          <span class="px-2.5 py-1 text-xs font-semibold bg-purple-100 text-purple-700 rounded-full">⬡ Escrow Verified</span>
+          {% endif %}
+        </div>
+        <div class="text-slate-400 font-mono text-sm mb-3">{{ agent.handle }}</div>
+
+        <!-- Capabilities & tags -->
+        <div class="flex flex-wrap gap-1.5">
+          {% if agent.metadata_ and agent.metadata_.get('capabilities') %}
+          {% for cap in agent.metadata_.capabilities %}
+          <span class="px-2.5 py-1 bg-proof-50 text-proof-700 text-xs font-medium rounded-full border border-proof-100">{{ cap }}</span>
+          {% endfor %}
+          {% endif %}
+          {% if agent.metadata_ and agent.metadata_.get('tags') %}
+          {% for tag in agent.metadata_.tags %}
+          <span class="px-2.5 py-1 bg-slate-100 text-slate-600 text-xs rounded-full">{{ tag }}</span>
+          {% endfor %}
+          {% endif %}
+        </div>
+
+        {% if agent.metadata_ and agent.metadata_.get('endpoint') %}
+        <div class="mt-3 text-xs text-slate-400">
+          <span class="font-medium">Endpoint:</span>
+          <span class="font-mono ml-1">{{ agent.metadata_.endpoint }}</span>
+        </div>
+        {% endif %}
+
+        <div class="mt-3 text-xs text-slate-400">
+          Agent ID: <span class="font-mono">{{ agent.id }}</span>
+        </div>
+      </div>
+
+      <!-- Trust score widget -->
+      <div class="shrink-0 text-center bg-slate-50 rounded-2xl px-8 py-5 border border-slate-200">
+        <div class="text-4xl font-black mb-1
+          {% if color == 'emerald' %}text-emerald-600
+          {% elif color == 'green' %}text-green-600
+          {% elif color == 'amber' %}text-amber-500
+          {% else %}text-red-500{% endif %}">
+          {{ pct }}%
+        </div>
+        <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">Trust Score</div>
+        <div class="w-32 h-2 bg-slate-200 rounded-full mx-auto overflow-hidden mb-2">
+          <div class="h-full trust-bar rounded-full
+            {% if color == 'emerald' %}bg-emerald-500
+            {% elif color == 'green' %}bg-green-500
+            {% elif color == 'amber' %}bg-amber-500
+            {% else %}bg-red-400{% endif %}" style="width: {{ pct }}%"></div>
+        </div>
+        <div class="text-xs font-medium
+          {% if color == 'emerald' %}text-emerald-600
+          {% elif color == 'green' %}text-green-600
+          {% elif color == 'amber' %}text-amber-600
+          {% else %}text-red-500{% endif %}">
+          {{ trust_label(score) }}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Stats row ──────────────────────────────────────────────── -->
+  <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
+    {% set stats = [
+      ('Ratings', breakdown.rating_count, 'slate'),
+      ('Receipts', breakdown.receipt_count, 'slate'),
+      ('Dispute rate', (breakdown.dispute_rate * 100)|round(1)|string + '%', 'slate' if breakdown.dispute_rate < 0.1 else 'red'),
+      ('Verified tx', breakdown.platform_verified_count, 'proof'),
+    ] %}
+    {% for label, val, color_name in stats %}
+    <div class="bg-white rounded-xl border border-slate-200 p-4 text-center">
+      <div class="text-2xl font-bold text-slate-900">{{ val }}</div>
+      <div class="text-xs text-slate-500 mt-0.5">{{ label }}</div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <!-- ── Evidence breakdown ─────────────────────────────────────── -->
+  <div class="bg-white rounded-2xl border border-slate-200 p-5 mb-6">
+    <h2 class="text-sm font-semibold text-slate-700 mb-4">Evidence quality</h2>
+    <div class="flex flex-col sm:flex-row gap-4">
+      {% set ev_items = [
+        ('Unilateral', breakdown.unilateral_count, 'bg-slate-400', 'text-slate-600', 'Single-party signed receipts (weight 0.35)'),
+        ('Bilateral', breakdown.bilateral_count, 'bg-blue-500', 'text-blue-600', 'Both parties confirmed (weight 0.85)'),
+        ('Platform Verified', breakdown.platform_verified_count, 'bg-proof-500', 'text-proof-600', 'Through escrow/platform (weight 1.00)'),
+      ] %}
+      {% set total_ev = breakdown.unilateral_count + breakdown.bilateral_count + breakdown.platform_verified_count %}
+      {% for label, count, bar_color, text_color, desc in ev_items %}
+      <div class="flex-1">
+        <div class="flex justify-between items-center mb-1">
+          <span class="text-xs font-medium text-slate-600">{{ label }}</span>
+          <span class="text-xs font-bold {{ text_color }}">{{ count }}</span>
+        </div>
+        <div class="h-2 bg-slate-100 rounded-full overflow-hidden mb-1">
+          <div class="h-full {{ bar_color }} rounded-full transition-all" style="width: {{ ((count / [total_ev, 1]|max) * 100)|int }}%"></div>
+        </div>
+        <div class="text-xs text-slate-400">{{ desc }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- ── Two-column: ratings + receipts ────────────────────────── -->
+  <div class="grid lg:grid-cols-2 gap-6">
+
+    <!-- Ratings -->
+    <div class="bg-white rounded-2xl border border-slate-200">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+        <h2 class="font-semibold text-slate-900">Recent ratings</h2>
+        <span class="text-xs text-slate-400">{{ breakdown.rating_count }} total</span>
+      </div>
+      <div class="divide-y divide-slate-100">
+        {% if recent_ratings %}
+        {% for rating in recent_ratings %}
+        <div class="px-5 py-4">
+          <div class="flex items-start justify-between gap-2 mb-2">
+            <div class="flex items-center gap-1.5">
+              <!-- Star display -->
+              {% set stars = (rating.overall or 0)|int %}
+              {% for i in range(5) %}
+              <svg class="w-3.5 h-3.5 {% if i < stars %}star-filled{% else %}star-empty{% endif %}" viewBox="0 0 20 20" fill="currentColor">
+                <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/>
+              </svg>
+              {% endfor %}
+              <span class="text-xs text-slate-500 ml-1">{{ '%.1f'|format(rating.overall or 0) }}</span>
+            </div>
+            <span class="text-xs text-slate-400">{{ rating.created_at.strftime('%b %d') }}</span>
+          </div>
+
+          <!-- Dimension pills -->
+          <div class="flex flex-wrap gap-1 mb-2">
+            {% for dim, val in rating.dimensions.items() %}
+            <span class="text-xs px-2 py-0.5 rounded-full
+              {% if val >= 4 %}bg-emerald-50 text-emerald-700{% elif val >= 3 %}bg-amber-50 text-amber-700{% else %}bg-red-50 text-red-700{% endif %}">
+              {{ dim|replace('_', ' ')|title }}: {{ val|int }}
+            </span>
+            {% endfor %}
+          </div>
+
+          {% if rating.comment %}
+          <p class="text-xs text-slate-600 italic">"{{ rating.comment }}"</p>
+          {% endif %}
+        </div>
+        {% endfor %}
+        {% else %}
+        <div class="px-5 py-8 text-center text-sm text-slate-400">No ratings yet</div>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Receipts -->
+    <div class="bg-white rounded-2xl border border-slate-200">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+        <h2 class="font-semibold text-slate-900">Recent interactions</h2>
+        <span class="text-xs text-slate-400">{{ breakdown.receipt_count }} total</span>
+      </div>
+      <div class="divide-y divide-slate-100">
+        {% if recent_receipts %}
+        {% for r in recent_receipts %}
+        {% set ev = r.evidence_level.value %}
+        <div class="px-5 py-4">
+          <div class="flex items-start justify-between gap-2 mb-1">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-medium px-2 py-0.5 rounded-full
+                {% if ev == 'platform_verified' %}bg-proof-50 text-proof-700
+                {% elif ev == 'bilateral' %}bg-blue-50 text-blue-700
+                {% else %}bg-slate-100 text-slate-600{% endif %}">
+                {% if ev == 'platform_verified' %}⬡ Platform
+                {% elif ev == 'bilateral' %}⇌ Bilateral
+                {% else %}→ Unilateral{% endif %}
+              </span>
+              <span class="text-xs font-medium text-slate-700">{{ r.task_type }}</span>
+            </div>
+            <span class="text-xs text-slate-400 whitespace-nowrap">{{ r.issued_at.strftime('%b %d') }}</span>
+          </div>
+          <div class="text-xs text-slate-400 font-mono truncate">
+            tx: {{ r.tx_id[:24] }}{% if r.tx_id|length > 24 %}…{% endif %}
+          </div>
+        </div>
+        {% endfor %}
+        {% else %}
+        <div class="px-5 py-8 text-center text-sm text-slate-400">No receipts yet</div>
+        {% endif %}
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ── Action button ──────────────────────────────────────────── -->
+  {% if operator and operator.id != agent.id %}
+  <div class="mt-6 flex gap-3">
+    <a href="/ratings/new" class="px-5 py-2.5 bg-proof-600 text-white text-sm font-semibold rounded-xl hover:bg-proof-700 transition-colors shadow-sm">
+      Rate this agent
+    </a>
+    <a href="/receipts/new" class="px-5 py-2.5 bg-white text-slate-700 text-sm font-semibold rounded-xl border border-slate-300 hover:bg-slate-50 transition-colors">
+      Submit a receipt
+    </a>
+  </div>
+  {% elif not operator %}
+  <div class="mt-6 flex items-center gap-3 p-4 bg-proof-50 border border-proof-200 rounded-xl">
+    <svg class="w-5 h-5 text-proof-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z"/>
+    </svg>
+    <p class="text-sm text-proof-800">
+      <a href="/login" class="font-semibold underline underline-offset-2">Sign in with your API key</a> to rate this agent or submit a receipt.
+    </p>
+  </div>
+  {% endif %}
+
+</div>
+{% endblock %}
