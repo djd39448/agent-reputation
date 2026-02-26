@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Proof Platform Installer</title>
+<style>
+  :root {
+    --bg:       #0d1117;
+    --surface:  #161b22;
+    --border:   #30363d;
+    --accent:   #238636;
+    --accent2:  #1f6feb;
+    --danger:   #da3633;
+    --text:     #e6edf3;
+    --muted:    #8b949e;
+    --radius:   12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    width: 100%;
+    max-width: 780px;
+    overflow: hidden;
+    box-shadow: 0 16px 48px rgba(0,0,0,.4);
+  }
+
+  /* ── Header ── */
+  .header {
+    padding: 28px 32px 24px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .logo { font-size: 28px; font-weight: 800; letter-spacing: -1px; color: var(--text); }
+  .logo span { color: var(--accent); }
+  .tagline { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .version { margin-left: auto; font-size: 12px; color: var(--muted);
+             background: #21262d; padding: 4px 10px; border-radius: 20px; }
+
+  /* ── Steps ── */
+  .steps {
+    display: flex;
+    padding: 20px 32px;
+    gap: 0;
+    border-bottom: 1px solid var(--border);
+    background: #0d1117;
+  }
+  .step-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    position: relative;
+    font-size: 13px;
+    color: var(--muted);
+    transition: color .3s;
+  }
+  .step-item.active { color: var(--text); }
+  .step-item.done   { color: var(--accent); }
+  .step-dot {
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    background: #21262d;
+    border: 2px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 700; flex-shrink: 0;
+    transition: all .3s;
+  }
+  .step-item.active .step-dot { border-color: var(--accent2); color: var(--accent2); background: rgba(31,111,235,.1); }
+  .step-item.done   .step-dot { border-color: var(--accent);  background: var(--accent); color: #fff; }
+  .step-connector {
+    height: 2px; background: var(--border); flex: 1; margin: 0 8px;
+    transition: background .3s;
+  }
+  .step-item.done + .step-connector { background: var(--accent); }
+
+  /* ── Body ── */
+  .body { padding: 32px; }
+
+  /* Welcome screen */
+  #screen-welcome { display: flex; flex-direction: column; gap: 24px; }
+  .welcome-title { font-size: 22px; font-weight: 700; }
+  .welcome-desc  { color: var(--muted); line-height: 1.7; font-size: 15px; }
+  .what-list { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+  .what-list li { display: flex; align-items: flex-start; gap: 10px; color: var(--muted); font-size: 14px; }
+  .what-list li span.icon { font-size: 18px; flex-shrink: 0; }
+  .prereq {
+    background: rgba(31,111,235,.08);
+    border: 1px solid rgba(31,111,235,.25);
+    border-radius: 8px;
+    padding: 14px 18px;
+    font-size: 13px;
+    line-height: 1.7;
+  }
+  .prereq a { color: var(--accent2); text-decoration: none; }
+  .prereq a:hover { text-decoration: underline; }
+  .btn-row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .btn {
+    padding: 11px 24px;
+    border-radius: 8px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    border: none;
+    transition: opacity .15s, transform .1s;
+  }
+  .btn:hover  { opacity: .85; }
+  .btn:active { transform: scale(.97); }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-danger  { background: var(--danger); color: #fff; }
+  .btn-muted   { background: #21262d; color: var(--text); border: 1px solid var(--border); }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+
+  /* Progress screen */
+  #screen-progress { display: none; flex-direction: column; gap: 20px; }
+  .progress-title { font-size: 18px; font-weight: 700; }
+  .current-step {
+    background: rgba(31,111,235,.08);
+    border-left: 3px solid var(--accent2);
+    padding: 10px 14px;
+    border-radius: 0 6px 6px 0;
+    font-size: 14px;
+    min-height: 40px;
+  }
+  .log-box {
+    background: #010409;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px;
+    height: 240px;
+    overflow-y: auto;
+    font-family: "Cascadia Code", "Fira Code", Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.6;
+    color: #8b949e;
+  }
+  .log-box .log-ok    { color: #3fb950; }
+  .log-box .log-err   { color: #f85149; }
+  .log-box .log-step  { color: #79c0ff; font-weight: 600; margin-top: 6px; }
+  .spinner {
+    width: 20px; height: 20px;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent2);
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    display: inline-block;
+    vertical-align: middle;
+    margin-right: 8px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Done screen */
+  #screen-done { display: none; flex-direction: column; gap: 24px; text-align: center; align-items: center; padding: 8px 0; }
+  .done-icon { font-size: 56px; }
+  .done-title { font-size: 24px; font-weight: 800; }
+  .url-card {
+    background: #010409;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px 24px;
+    width: 100%;
+    text-align: left;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .url-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .url-label { font-size: 12px; color: var(--muted); min-width: 110px; }
+  .url-link  { font-size: 14px; color: var(--accent2); font-weight: 600; text-decoration: none; font-family: monospace; word-break: break-all; }
+  .url-link:hover { text-decoration: underline; }
+  .admin-box {
+    background: rgba(210,153,34,.06);
+    border: 1px solid rgba(210,153,34,.2);
+    border-radius: 8px;
+    padding: 14px 18px;
+    width: 100%;
+    text-align: left;
+    font-size: 13px;
+    line-height: 1.9;
+  }
+  .admin-token { font-family: monospace; font-size: 12px; color: #e3b341; word-break: break-all; }
+  .note { font-size: 13px; color: var(--muted); line-height: 1.7; }
+  .note a { color: var(--accent2); text-decoration: none; }
+  .note a:hover { text-decoration: underline; }
+
+  /* Uninstall confirm screen */
+  #screen-uninstall-confirm { display: none; flex-direction: column; gap: 20px; }
+  .warn-box {
+    background: rgba(218,54,51,.08);
+    border: 1px solid rgba(218,54,51,.3);
+    border-radius: 8px;
+    padding: 16px 20px;
+    font-size: 14px;
+    line-height: 1.7;
+  }
+
+  /* Uninstalled screen */
+  #screen-uninstalled { display: none; flex-direction: column; gap: 20px; align-items: center; text-align: center; padding: 12px 0; }
+</style>
+</head>
+<body>
+<div class="card">
+
+  <!-- Header -->
+  <div class="header">
+    <div>
+      <div class="logo">PRO<span>OF</span></div>
+      <div class="tagline">Agent Reputation Platform</div>
+    </div>
+    <span class="version">v1.0.0</span>
+  </div>
+
+  <!-- Steps indicator -->
+  <div class="steps" id="steps-bar">
+    <div class="step-item active" id="st1"><div class="step-dot">1</div>Welcome</div>
+    <div class="step-connector" id="conn1"></div>
+    <div class="step-item" id="st2"><div class="step-dot">2</div>Installing</div>
+    <div class="step-connector" id="conn2"></div>
+    <div class="step-item" id="st3"><div class="step-dot">✓</div>Done</div>
+  </div>
+
+  <div class="body">
+
+    <!-- ── SCREEN: Welcome ── -->
+    <div id="screen-welcome">
+      <div class="welcome-title">Welcome to the Proof Platform Installer</div>
+      <p class="welcome-desc">
+        This wizard will install the Proof Agent Reputation Platform on your computer inside
+        Docker containers. Once installed, you can share it with anyone on your network or the internet.
+      </p>
+      <ul class="what-list">
+        <li><span class="icon">📦</span>Extracts all application files to <code id="install-dir-label">~/proof-platform</code></li>
+        <li><span class="icon">🐳</span>Builds and starts Docker containers (Postgres, Redis, API, Nginx)</li>
+        <li><span class="icon">🌱</span>Seeds demo agent data so you can explore right away</li>
+        <li><span class="icon">🔗</span>Shows your local and network access URLs when complete</li>
+      </ul>
+
+      <div class="prereq" id="docker-status-box">
+        Checking for Docker Desktop…
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-primary" id="btn-install" onclick="startInstall()" disabled>
+          Install Proof Platform
+        </button>
+        <button class="btn btn-muted" id="btn-goto-uninstall" onclick="showUninstallConfirm()" style="display:none">
+          Uninstall
+        </button>
+      </div>
+    </div>
+
+    <!-- ── SCREEN: Progress ── -->
+    <div id="screen-progress">
+      <div class="progress-title"><span class="spinner" id="spinner"></span>Installing…</div>
+      <div class="current-step" id="current-step-label">Starting…</div>
+      <div class="log-box" id="log-box"></div>
+    </div>
+
+    <!-- ── SCREEN: Done ── -->
+    <div id="screen-done">
+      <div class="done-icon">🎉</div>
+      <div class="done-title">Proof Platform is running!</div>
+
+      <div class="url-card" id="url-card">
+        <div class="url-row">
+          <span class="url-label">This computer:</span>
+          <a class="url-link" id="url-local" href="#" onclick="openSite(this.href);return false;"></a>
+        </div>
+        <div class="url-row">
+          <span class="url-label">Local network:</span>
+          <a class="url-link" id="url-lan" href="#" onclick="openSite(this.href);return false;"></a>
+        </div>
+        <div class="url-row" id="url-pub-row">
+          <span class="url-label">Internet*:</span>
+          <a class="url-link" id="url-pub" href="#" onclick="openSite(this.href);return false;"></a>
+        </div>
+      </div>
+
+      <div class="admin-box">
+        <strong>Admin panel:</strong> <a class="url-link" id="url-admin" href="#" onclick="openSite(this.href);return false;"></a><br>
+        <strong>Admin token:</strong><br>
+        <span class="admin-token" id="admin-token"></span>
+      </div>
+
+      <div class="note" id="internet-note" style="display:none">
+        * <strong>To share via the internet:</strong> forward TCP port <span id="note-port"></span> on your router to
+        this computer, or run a free tunnel:<br>
+        <code style="color:#79c0ff">npx cloudflared tunnel --url <span id="note-local-url"></span></code>
+      </div>
+
+      <div class="btn-row" style="justify-content:center">
+        <button class="btn btn-primary" onclick="openSite(document.getElementById('url-local').href)">Open Proof Platform</button>
+        <button class="btn btn-muted" onclick="window.fetch('/api/quit').catch(()=>{});setTimeout(()=>window.close(),400)">Close Installer</button>
+        <button class="btn btn-danger" onclick="showUninstallConfirm()" style="font-size:13px;padding:11px 16px">Uninstall</button>
+      </div>
+    </div>
+
+    <!-- ── SCREEN: Uninstall confirm ── -->
+    <div id="screen-uninstall-confirm">
+      <div class="welcome-title">Uninstall Proof Platform?</div>
+      <div class="warn-box">
+        ⚠️ This will permanently stop and remove all containers, volumes (including the database), Docker images, and the application files at <code id="uninstall-dir-label"></code>.<br><br>
+        <strong>All data will be lost.</strong> This cannot be undone.
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-danger" onclick="startUninstall()">Yes, Uninstall Everything</button>
+        <button class="btn btn-muted" onclick="goBack()">Cancel</button>
+      </div>
+    </div>
+
+    <!-- ── SCREEN: Uninstalled ── -->
+    <div id="screen-uninstalled">
+      <div class="done-icon">🗑️</div>
+      <div class="done-title">Proof Platform Removed</div>
+      <p class="note">All containers, volumes, images, and files have been removed from your computer.</p>
+      <button class="btn btn-muted" onclick="window.fetch('/api/quit').catch(()=>{});setTimeout(()=>window.close(),400)">Close</button>
+    </div>
+
+  </div><!-- /body -->
+</div><!-- /card -->
+
+<script>
+const $ = id => document.getElementById(id);
+
+let prevScreen = 'screen-welcome';
+
+// ── On load: fetch status and configure the welcome screen ──────────────────
+window.addEventListener('load', async () => {
+  try {
+    const res  = await fetch('/api/status');
+    const data = await res.json();
+
+    $('install-dir-label').textContent    = data.installDir || '~/proof-platform';
+    $('uninstall-dir-label').textContent  = data.installDir || '~/proof-platform';
+
+    const box = $('docker-status-box');
+    const btn = $('btn-install');
+    const uBtn = $('btn-goto-uninstall');
+
+    if (!data.dockerAvailable) {
+      box.innerHTML = `⚠️ <strong>Docker Desktop is not installed.</strong><br>
+        Please download and install it first, then run this installer again:<br>
+        <a href="#" onclick="openSite('https://docs.docker.com/desktop/install/windows-install/');return false;">
+          https://docs.docker.com/desktop/install/windows-install/</a>`;
+      box.style.borderColor = 'rgba(218,54,51,.3)';
+      box.style.background  = 'rgba(218,54,51,.06)';
+    } else if (!data.dockerRunning) {
+      box.innerHTML = `⚠️ <strong>Docker Desktop is installed but not running.</strong><br>
+        Please start Docker Desktop from your Start menu, wait for the whale icon to appear in the taskbar, then click Install.`;
+      box.style.borderColor = 'rgba(210,153,34,.3)';
+      box.style.background  = 'rgba(210,153,34,.06)';
+      btn.disabled = false;
+    } else if (data.installed) {
+      box.innerHTML = `✅ <strong>Docker Desktop is running.</strong><br>
+        Proof Platform is already installed at <code>${data.installDir}</code>.`;
+      box.style.borderColor = 'rgba(35,134,54,.3)';
+      box.style.background  = 'rgba(35,134,54,.06)';
+      btn.textContent = 'Reinstall / Update';
+      btn.disabled = false;
+      uBtn.style.display = '';
+      if (data.proofURL) {
+        box.innerHTML += ` &nbsp;→&nbsp; <a href="#" onclick="openSite('${data.proofURL}');return false;">${data.proofURL}</a>`;
+      }
+    } else {
+      box.innerHTML = `✅ <strong>Docker Desktop is running.</strong> You're ready to install.`;
+      box.style.borderColor = 'rgba(35,134,54,.3)';
+      box.style.background  = 'rgba(35,134,54,.06)';
+      btn.disabled = false;
+    }
+  } catch (e) {
+    console.error(e);
+  }
+});
+
+// ── Screen switcher ──────────────────────────────────────────────────────────
+function show(screenId) {
+  ['screen-welcome','screen-progress','screen-done',
+   'screen-uninstall-confirm','screen-uninstalled'].forEach(id => {
+    $(id).style.display = 'none';
+  });
+  $(screenId).style.display = 'flex';
+}
+
+function goBack() { show(prevScreen); }
+
+function showUninstallConfirm() {
+  prevScreen = currentScreen();
+  show('screen-uninstall-confirm');
+}
+
+function currentScreen() {
+  for (const id of ['screen-welcome','screen-progress','screen-done']) {
+    if ($(id).style.display !== 'none') return id;
+  }
+  return 'screen-welcome';
+}
+
+// ── Step indicator ────────────────────────────────────────────────────────────
+function setStep(n) {
+  for (let i = 1; i <= 3; i++) {
+    const el = $(`st${i}`);
+    el.classList.remove('active','done');
+    if (i < n) el.classList.add('done');
+    else if (i === n) el.classList.add('active');
+  }
+}
+
+// ── Logging ──────────────────────────────────────────────────────────────────
+function appendLog(cls, text) {
+  const box = $('log-box');
+  const line = document.createElement('div');
+  line.className = cls;
+  line.textContent = text;
+  box.appendChild(line);
+  box.scrollTop = box.scrollHeight;
+}
+
+// ── Install flow ──────────────────────────────────────────────────────────────
+function startInstall() {
+  $('btn-install').disabled = true;
+  show('screen-progress');
+  setStep(2);
+
+  const es = new EventSource('/api/install');
+  es.onmessage = e => {
+    let d;
+    try { d = JSON.parse(e.data); } catch { return; }
+
+    switch (d.type) {
+      case 'step':
+        $('current-step-label').textContent = d.msg;
+        appendLog('log-step', '▶ ' + d.msg);
+        break;
+      case 'ok':
+        appendLog('log-ok', '✓ ' + d.msg);
+        break;
+      case 'log':
+        appendLog('', d.msg);
+        break;
+      case 'error':
+        appendLog('log-err', '✗ ' + d.msg);
+        $('current-step-label').textContent = 'Installation failed — see log above.';
+        $('spinner').style.display = 'none';
+        es.close();
+        break;
+      case 'done':
+        es.close();
+        try {
+          const r = JSON.parse(d.msg);
+          showDone(r);
+        } catch {}
+        break;
+    }
+  };
+  es.onerror = () => {
+    appendLog('log-err', 'Connection to installer lost.');
+    es.close();
+  };
+}
+
+function showDone(r) {
+  setStep(3);
+  show('screen-done');
+
+  const local = r.localURL || 'http://localhost';
+  $('url-local').href        = local;
+  $('url-local').textContent = local;
+  $('url-lan').href          = r.lanURL || local;
+  $('url-lan').textContent   = r.lanURL || local;
+  $('url-admin').href        = local + '/admin/login';
+  $('url-admin').textContent = local + '/admin/login';
+  $('admin-token').textContent = r.adminToken || '';
+
+  if (r.publicIP && r.publicIP !== 'unknown') {
+    $('url-pub').href        = r.pubURL;
+    $('url-pub').textContent = r.pubURL;
+    $('note-port').textContent     = r.port || '80';
+    $('note-local-url').textContent = local;
+    $('internet-note').style.display = '';
+  } else {
+    $('url-pub-row').style.display = 'none';
+  }
+
+  // auto-open the site
+  openSite(local);
+}
+
+// ── Uninstall flow ────────────────────────────────────────────────────────────
+function startUninstall() {
+  show('screen-progress');
+  $('progress-title, .progress-title').textContent = 'Uninstalling…';
+  document.querySelector('.progress-title').textContent = 'Uninstalling…';
+  setStep(2);
+  $('log-box').innerHTML = '';
+
+  const es = new EventSource('/api/uninstall');
+  es.onmessage = e => {
+    let d;
+    try { d = JSON.parse(e.data); } catch { return; }
+
+    switch (d.type) {
+      case 'step': $('current-step-label').textContent = d.msg;
+                   appendLog('log-step', '▶ ' + d.msg); break;
+      case 'ok':   appendLog('log-ok', '✓ ' + d.msg);  break;
+      case 'log':  appendLog('', d.msg);                 break;
+      case 'error':appendLog('log-err', '✗ ' + d.msg);  es.close(); break;
+      case 'done': es.close(); show('screen-uninstalled'); break;
+    }
+  };
+  es.onerror = () => es.close();
+}
+
+// ── Open external site via Go backend (avoids popup blockers) ────────────────
+function openSite(url) {
+  fetch('/api/open?url=' + encodeURIComponent(url));
+}
+</script>
+</body>
+</html>
